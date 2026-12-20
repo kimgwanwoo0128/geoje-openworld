@@ -11,6 +11,7 @@ GitHub Pages가 활성화된 경우 Pages URL로 접속합니다. iPad Safari �
 - 화면 드래그 / 방향키: 카메라 회전 (이동과 분리)
 - 자동차 / E: 주변 도로에서 승차·하차
 - 달리기 / Shift: 보행 속도 변경
+- Space / 점프 버튼: 보행 중 점프 (공중에서 연속 점프 불가)
 - 정지 / Space: 차량 속도 초기화
 - 시점 / V: 3인칭과 1인칭 전환
 - 메뉴: 화질, 감도, 위치 초기화
@@ -38,3 +39,9 @@ GitHub Pages가 활성화된 경우 Pages URL로 접속합니다. iPad Safari �
 - 건물 용도별 외관, 실제 이름을 사용한 단순 간판, 산지 수목과 도로 조명은 절차적으로 생성한 근사 모델입니다. 간판의 정확한 디자인·외벽 위치, 가로등 및 수목 위치를 실측한 것은 아닙니다.
 - 옥포로19길 OSM 보행로 구간에 옥포국제시장의 아치형 지붕을 근사 구현했습니다. 참고: 거제시 관광문화 (https://www.geoje.go.kr/user/smarttour/view.geoje?basicSid=361&menuCd=).
 - 추가 OSM 공개 POI 파일: `data/landmarks.json` (ODbL). 생성: `fetch_landmarks.py`.
+
+## v0.4 추가 건물 및 점프
+- Overture Maps Buildings 2026-12-16.0의 영역 추출에서 기존 OSM에 겹치는 윤곽을 제거해 179개를 추가했습니다. 총 2,453개 윤곽(기존 2,274 + 추가 179)이며 실제 전수조사 결과가 아닙니다. 누락, 중복판정 오류, 타일 경계 단순화, 높이 추정의 한계가 있습니다.
+- 원 데이터: [Overture Maps Foundation Buildings](https://docs.overturemaps.org/attribution/), ODbL 1.0. Overture Buildings 출처에는 © OpenStreetMap contributors, Esri Community Maps contributors, Microsoft Global ML Building Footprints, Google Open Buildings, USGS 3D Elevation Program, Qian Shi et al. East Asian Countries building data (doi:10.5281/zenodo.8174931), IGN BTN 2024 및 City of Vancouver가 포함됩니다. 상세 출처와 라이선스는 위 문서를 참고하세요.
+- `data/extra-buildings.json`은 별도 ODbL 영역 추출이며 `fetch_extra_buildings.py`로 재생성할 수 있습니다. 런타임은 외부 벡터 타일 서비스를 호출하지 않습니다.
+- 점프 높이는 약 1.18m의 게임용 설정입니다. 건물 점프 통과 및 지붕 위 착지는 아직 지원하지 않습니다.

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#172327">
 <title>OKPO / 옥포 산책</title>
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <main id="game">
@@ -20,10 +20,10 @@
   <aside class="map-panel"><canvas id="minimap" width="320" height="320"></canvas><span id="north">N</span><span id="scale">50 m</span><button id="miniToggle" aria-label="지도 숨기기">−</button></aside>
   <button id="placesToggle" class="active" aria-pressed="true" aria-label="지명 표시 전환">지명</button>
   <div id="walkPad" aria-label="이동 조이스틱"><div id="stick"></div></div>
-  <div class="right-controls"><button id="vehicle" aria-label="자동차 탑승 또는 하차" aria-pressed="false">자동차 E</button><button id="view" aria-label="시점 변경">시점</button><button id="run" aria-label="빠르게 걷기">달리기</button></div>
-  <div id="hint"><span>WASD</span> 이동 · <span>방향키</span> 시점 · <span>E</span> 자동차</div>
+  <div class="right-controls"><button id="vehicle" aria-label="자동차 탑승 또는 하차" aria-pressed="false">자동차 E</button><button id="view" aria-label="시점 변경">시점</button><button id="run" aria-label="빠르게 걷기">달리기</button><button id="jump" aria-label="점프">점프</button></div>
+  <div id="hint"><span>WASD</span> 이동 · <span>방향키</span> 시점 · <span>Space</span> 점프 · <span>E</span> 자동차</div>
   <div id="status"></div>
-  <footer><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · ODbL</a><span id="demCredit"></span></footer>
+  <footer><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · ODbL</a><a id="extraCredit" href="https://docs.overturemaps.org/attribution/" target="_blank" rel="noopener" hidden>Overture Maps · ODbL</a><span id="demCredit"></span></footer>
   <section id="overlay" class="overlay">
     <div class="panel">
       <p class="eyebrow">GEOJE · EXPLORATION</p><h1>옥포를 탐험하다<span>.</span></h1>
@@ -35,9 +35,9 @@
     </div>
   </section>
   <section id="settings" class="overlay" hidden>
-    <div class="panel settings"><h2>게임 설정</h2><label>그래픽 품질<select id="quality"><option value="1">균형</option><option value="0.75">절전</option><option value="1.5">고화질</option></select></label><label>카메라 감도<input id="sensitivity" type="range" min=".35" max="2" step=".1" value="1"></label><button id="reset">시작 위치로 돌아가기</button><button id="resume">계속 탐험</button><p>키보드: WASD 이동 / 운전 · 방향키 카메라 · E 승하차 · Shift 달리기 · V 시점 · Space 차량 정지</p><p>첫 버전: 건물 내부는 아직 구현되지 않았습니다.</p></div>
+    <div class="panel settings"><h2>게임 설정</h2><label>그래픽 품질<select id="quality"><option value="1">균형</option><option value="0.75">절전</option><option value="1.5">고화질</option></select></label><label>카메라 감도<input id="sensitivity" type="range" min=".35" max="2" step=".1" value="1"></label><button id="reset">시작 위치로 돌아가기</button><button id="resume">계속 탐험</button><p>키보드: WASD 이동 / 운전 · 방향키 카메라 · E 승하차 · Shift 달리기 · V 시점 · Space 점프 / 차량 정지</p><p>첫 버전: 건물 내부는 아직 구현되지 않았습니다.</p></div>
   </section>
 </main>
-<script src="app.js?v=3"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

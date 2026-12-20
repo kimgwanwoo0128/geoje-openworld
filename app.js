@@ -7,11 +7,11 @@ const bounds={x0:toXZ([BBOX[1],BBOX[2]])[0],x1:toXZ([BBOX[3],BBOX[0]])[0],z0:toX
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 const mix=(a,b,t)=>a+(b-a)*t;
 let gl,prog,staticMesh,actorMesh,carMesh,signMesh=null,world=null,loaded=false,running=false,quality=1,sens=1,third=true,runMode=false,dem=null;
-const player={x:0,z:0,y:0,heading:0,walk:0,moving:false}, spawn={x:0,z:0};
+const player={x:0,z:0,y:0,heading:0,walk:0,moving:false,jumpHeight:0,jumpVelocity:0}, spawn={x:0,z:0};
 let yaw=0.45,pitch=.38,joy=[0,0],keys=new Set(),last=0,miniTime=0;
 const vehicle={active:false,speed:0,heading:0};
 let terrainStatus='',noticeTimer=null;let showPlaces=true,poiTime=0;const placeNodes=[];
-const WALK_SPEED=3.2,RUN_SPEED=6.5,CAR_MAX=100/3.6,CAR_REVERSE=5;
+const WALK_SPEED=3.2,RUN_SPEED=6.5,CAR_MAX=100/3.6,CAR_REVERSE=5,JUMP_SPEED=5.6,GRAVITY=13.3;
 let lastFrame=0,lastMini=0;
 const VERT=`
 attribute vec3 aP;attribute vec3 aC;attribute vec2 aUV;attribute float aM;
@@ -163,8 +163,14 @@ function addScenery(m){
   }
  }
 }
+function defaultBuildingHeight(r,p){
+ const known=parseFloat(r[2])||parseFloat(r[3])*3.1;if(known&&Number.isFinite(known))return known;
+ if(r[1]==='apartments')return 14;if(r[1]==='house')return 6.5;
+ let area=0;for(let i=0;i<p.length;i++){const a=p[i],b=p[(i+1)%p.length];area+=a[0]*b[1]-b[0]*a[1]}area=Math.abs(area)/2;
+ return area<35?3.3:area<100?6.2:area<320?9:12
+}
 function makeWorld(data){
- world={roads:data.roads.map(r=>({p:r[0].map(toXZ),type:r[1],name:r[2],w:clamp(parseFloat(r[3])||parseFloat(r[4])*3||roadWidths[r[1]]||4,1,24)})),buildings:data.buildings.map(r=>({p:clean(r[0]),type:r[1],name:r[4],h:clamp(parseFloat(r[2])||parseFloat(r[3])*3.1||(r[1]==='apartments'?14:r[1]==='house'?7:10),2.7,120)})).filter(b=>b.p.length>=3),coast:data.coast.map(p=>p.map(toXZ)),parks:data.parks.map(clean),grid:new Map()};
+ world={roads:data.roads.map(r=>({p:r[0].map(toXZ),type:r[1],name:r[2],w:clamp(parseFloat(r[3])||parseFloat(r[4])*3||roadWidths[r[1]]||4,1,24)})),buildings:data.buildings.map(r=>{const p=clean(r[0]);return {p,type:r[1],name:r[4],h:clamp(defaultBuildingHeight(r,p),2.7,120)}}).filter(b=>b.p.length>=3),coast:data.coast.map(p=>p.map(toXZ)),parks:data.parks.map(clean),grid:new Map()};
  let mesh=new Mesh(),nx=dem?dem.width-1:110,nz=dem?dem.height-1:110,sx=(bounds.x1-bounds.x0)/nx,sz=(bounds.z1-bounds.z0)/nz;const pt=(x,z)=>[x,height(x,z)-.12,z];for(let ix=0;ix<nx;ix++)for(let iz=0;iz<nz;iz++){let a=bounds.x0+ix*sx,b=bounds.z0+iz*sz,c=a+sx,d=b+sz,isSea=sea((a+c)/2,(b+d)/2);let h=height((a+c)/2,(b+d)/2),base=isSea?rgb(61,133,160):h>100?rgb(66,107,76):h>40?rgb(104,141,95):rgb(166,173,143);
  const dx=(height(c,b)-height(a,b))/sx,dz=(height(a,d)-height(a,b))/sz,shade=isSea?1:clamp(1.04+(dx*.35-dz*.24),.68,1.2),col=base.map(v=>clamp(v*shade,0,1));
  if(isSea)mesh.quad([a,.04,b],[c,.04,b],[c,.04,d],[a,.04,d],col,3);else mesh.quad(pt(a,b),pt(c,b),pt(c,d),pt(a,d),col,2)}
@@ -173,16 +179,16 @@ function makeWorld(data){
  world.buildings.forEach((b,i)=>addBuilding(mesh,b,i));addMarketCanopy(mesh);addScenery(mesh);staticMesh=mesh.upload();makePlaces(data.landmarks||[]);
  let best=Infinity;for(const r of world.roads){if(r.w<3.5||['service','track'].includes(r.type))continue;for(let i=1;i<r.p.length;i++){let q=segClosest(0,0,r.p[i-1],r.p[i]);if(q[2]<best&&!blocked(q[0],q[1])){best=q[2];spawn.x=q[0];spawn.z=q[1]}}}resetPlayer();
 }
-function resetPlayer(){player.x=spawn.x;player.z=spawn.z;player.y=height(player.x,player.z);player.walk=0;vehicle.active=false;vehicle.speed=0;syncModeHUD()}
+function resetPlayer(){player.x=spawn.x;player.z=spawn.z;player.y=height(player.x,player.z);player.walk=0;player.jumpHeight=0;player.jumpVelocity=0;vehicle.active=false;vehicle.speed=0;syncModeHUD()}
 function syncModeHUD(){
  const v=vehicle.active;
  $('vehicle').textContent=v?'하차 E':'자동차 E';
  $('vehicle').setAttribute('aria-pressed',String(v));$('vehicle').classList.toggle('active',v);
  $('mode').textContent=v?'자동차':'보행';
  $('speed').textContent=v?Math.round(Math.abs(vehicle.speed)*3.6)+' km/h':'';
- $('run').textContent=v?'정지':'달리기';$('run').classList.toggle('active',!v&&runMode);
+ $('jump').hidden=v;$('run').textContent=v?'정지':'달리기';$('run').classList.toggle('active',!v&&runMode);
  $('walkPad').setAttribute('aria-label',v?'자동차 조향 및 가속 조이스틱':'이동 조이스틱');
- $('hint').innerHTML=v?'<span>W/S</span> 가속·후진 · <span>A/D</span> 조향 · <span>방향키</span> 시점':'<span>WASD</span> 이동 · <span>방향키</span> 시점 · <span>E</span> 자동차';
+ $('hint').innerHTML=v?'<span>W/S</span> 가속·후진 · <span>A/D</span> 조향 · <span>방향키</span> 시점':'<span>WASD</span> 이동 · <span>방향키</span> 시점 · <span>Space</span> 점프 · <span>E</span> 자동차';
 }
 function notice(message){clearTimeout(noticeTimer);$('status').textContent=message||terrainStatus;noticeTimer=setTimeout(()=>$('status').textContent=terrainStatus,3200)}
 function rotateLocal(x,z,heading){const c=Math.cos(heading),s=Math.sin(heading);return [c*x-s*z,s*x+c*z]}
@@ -190,7 +196,7 @@ function carBlocked(x,z,heading){
  for(const [lx,lz] of [[0,0],[-.73,-1.78],[.73,-1.78],[-.73,1.78],[.73,1.78],[-.73,0],[.73,0],[0,-1.78],[0,1.78]]){const p=rotateLocal(lx,lz,heading);if(blocked(x+p[0],z+p[1]))return true}return false
 }
 function toggleVehicle(){
- if(!running||!loaded)return;
+ if(!running||!loaded||player.jumpHeight>0||player.jumpVelocity>0)return;
  if(vehicle.active){
   vehicle.active=false;vehicle.speed=0;
   for(const side of [-1,1]){const p=rotateLocal(1.55*side,0,vehicle.heading),x=player.x+p[0],z=player.z+p[1];if(!blocked(x,z)){player.x=x;player.z=z;break}}
@@ -215,6 +221,16 @@ function updateCameraKeys(dt){
  yaw+=((keys.has('arrowright')?1:0)-(keys.has('arrowleft')?1:0))*1.8*dt*sens;
  pitch=clamp(pitch+((keys.has('arrowdown')?1:0)-(keys.has('arrowup')?1:0))*1.05*dt*sens,.045,1.08)
 }
+function jump(){
+ if(!running||!loaded||vehicle.active||player.jumpHeight>0||player.jumpVelocity>0)return false;
+ player.jumpVelocity=JUMP_SPEED;return true
+}
+function stepJump(dt){
+ if(vehicle.active){player.jumpHeight=0;player.jumpVelocity=0;return}
+ if(player.jumpHeight===0&&player.jumpVelocity===0)return;
+ player.jumpHeight+=player.jumpVelocity*dt-.5*GRAVITY*dt*dt;player.jumpVelocity-=GRAVITY*dt;
+ if(player.jumpHeight<=0&&player.jumpVelocity<0){player.jumpHeight=0;player.jumpVelocity=0}
+}
 function stepMovement(dt){
  const [jx,jy]=movementInput();
  if(vehicle.active){
@@ -236,7 +252,7 @@ function stepMovement(dt){
    player.walk+=dt*speed*3.8;
   }else player.walk=0;
  }
- player.y=mix(player.y,height(player.x,player.z),Math.min(1,dt*(vehicle.active?20:12)));
+ player.y=mix(player.y,height(player.x,player.z),Math.min(1,dt*(vehicle.active?20:12)));stepJump(dt);
 }
 function makeActor(){
  let mesh=new Mesh();box(mesh,0,.83,0,.45,.58,.3,rgb(80,110,112));box(mesh,0,1.40,0,.28,.28,.28,rgb(214,177,145));box(mesh,0,1.65,0,.30,.09,.30,rgb(57,56,51));box(mesh,0,.74,0,.46,.13,.30,rgb(49,59,63));actorMesh=mesh.upload()
@@ -262,11 +278,12 @@ function makeCar(){
 }
 function drawActor(){
  if(!third)return;
- if(vehicle.active){carMesh.draw([player.x,player.y+.12,player.z],vehicle.heading);return}
- actorMesh.draw([player.x,player.y,player.z],player.heading);
+ const feetY=player.y+player.jumpHeight;
+ if(vehicle.active){carMesh.draw([player.x,feetY+.12,player.z],vehicle.heading);return}
+ actorMesh.draw([player.x,feetY,player.z],player.heading);
  // Limbs are short low-poly forms, with a stride driven by actual movement.
- let m=new Mesh(),s=Math.sin(player.walk)*.16;
- for(const side of [-1,1]){let dx=Math.cos(player.heading)*.115*side,dz=Math.sin(player.heading)*.115*side,front=[Math.sin(player.heading)*s*side,-Math.cos(player.heading)*s*side];box(m,player.x+dx+front[0],player.y+.13,player.z+dz+front[1],.15,.66,.17,rgb(55,66,71));box(m,player.x+dx+front[0],player.y+.01,player.z+dz+front[1],.18,.13,.27,rgb(45,50,50));dx=Math.cos(player.heading)*.31*side;dz=Math.sin(player.heading)*.31*side;box(m,player.x+dx-front[0],player.y+.79,player.z+dz-front[1],.135,.52,.15,rgb(80,110,112))}
+ let m=new Mesh(),s=player.jumpHeight>.05?.10:Math.sin(player.walk)*.16;
+ for(const side of [-1,1]){let dx=Math.cos(player.heading)*.115*side,dz=Math.sin(player.heading)*.115*side,front=[Math.sin(player.heading)*s*side,-Math.cos(player.heading)*s*side];box(m,player.x+dx+front[0],feetY+.13,player.z+dz+front[1],.15,.66,.17,rgb(55,66,71));box(m,player.x+dx+front[0],feetY+.01,player.z+dz+front[1],.18,.13,.27,rgb(45,50,50));dx=Math.cos(player.heading)*.31*side;dz=Math.sin(player.heading)*.31*side;box(m,player.x+dx-front[0],feetY+.79,player.z+dz-front[1],.135,.52,.15,rgb(80,110,112))}
  if(!drawActor.limbs)drawActor.limbs=new Mesh();let l=drawActor.limbs;l.data=m.data;l.upload();l.draw()
 }
 const normalizeName=n=>n.replace(/옥포시장$/,'옥포국제시장').replace(/^TOPmart$/,'탑마트').replace(/^Lotte Mart$/,'롯데마트').replace(/^Okpo Nuri Garden$/,'옥포누리정원');
@@ -384,13 +401,13 @@ function frame(t){
   updateCameraKeys(dt);
   const steps=Math.max(1,Math.ceil(dt/.012));for(let i=0;i<steps;i++)stepMovement(dt/steps);
  }
- let forward=[Math.sin(yaw),-Math.cos(yaw)],eye,target;
+ let forward=[Math.sin(yaw),-Math.cos(yaw)],eye,target;const feetY=player.y+player.jumpHeight;
  if(third){
   const radius=vehicle.active?9:5.6,base=vehicle.active?1.75:1.48,dist=radius*Math.cos(pitch);
-  eye=[player.x-forward[0]*dist,player.y+base+radius*Math.sin(pitch),player.z-forward[1]*dist];target=[player.x,player.y+(vehicle.active?.9:1.12),player.z];
-  if(blocked(eye[0],eye[2])){const close=vehicle.active?3.0:1.6;eye=[player.x-forward[0]*close,player.y+(vehicle.active?3.3:2.15),player.z-forward[1]*close]}
+  eye=[player.x-forward[0]*dist,feetY+base+radius*Math.sin(pitch),player.z-forward[1]*dist];target=[player.x,feetY+(vehicle.active?.9:1.12),player.z];
+  if(blocked(eye[0],eye[2])){const close=vehicle.active?3.0:1.6;eye=[player.x-forward[0]*close,feetY+(vehicle.active?3.3:2.15),player.z-forward[1]*close]}
  }else{
-  eye=[player.x,player.y+(vehicle.active?1.37:1.65),player.z];
+  eye=[player.x,feetY+(vehicle.active?1.37:1.65),player.z];
   const a=pitch-.38;target=[player.x+forward[0]*10*Math.cos(a),eye[1]-10*Math.sin(a),player.z+forward[1]*10*Math.cos(a)]
  }
  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);const vp=mul(perspective(Math.PI/3.05,canvas.width/canvas.height,.12,2700),lookAt(eye,target));gl.uniformMatrix4fv(prog.u.vp,false,vp);gl.uniform3fv(prog.u.eye,eye);staticMesh.draw();drawActor();renderSigns(vp);
@@ -406,15 +423,15 @@ function switchView(){third=!third;$('view').textContent=third?'시점':'1인칭
 addEventListener('keydown',e=>{if(!running)return;const k=keyOf(e);
  if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','shift',' ','e','v'].includes(k)){e.preventDefault();keys.add(k)}
  if(k==='v'&&!e.repeat)switchView();if(k==='e'&&!e.repeat)toggleVehicle();
- if(k===' '&&vehicle.active)vehicle.speed=0
+ if(k===' '){if(vehicle.active)vehicle.speed=0;else if(!e.repeat)jump()}
 });
 addEventListener('keyup',e=>keys.delete(keyOf(e)));
 addEventListener('blur',()=>{keys.clear();joy=[0,0];padId=null;lookId=null;stick.style.transform='none';vehicle.speed=0});
-$('view').onclick=switchView;$('vehicle').onclick=toggleVehicle;$('placesToggle').onclick=()=>{showPlaces=!showPlaces;$('placesToggle').setAttribute('aria-pressed',String(showPlaces));$('placesToggle').classList.toggle('active',showPlaces);$('placeLabels').hidden=!showPlaces};
+$('view').onclick=switchView;$('vehicle').onclick=toggleVehicle;$('jump').onclick=jump;$('placesToggle').onclick=()=>{showPlaces=!showPlaces;$('placesToggle').setAttribute('aria-pressed',String(showPlaces));$('placesToggle').classList.toggle('active',showPlaces);$('placeLabels').hidden=!showPlaces};
 $('run').onclick=()=>{if(vehicle.active){vehicle.speed=0;return}runMode=!runMode;syncModeHUD()};
 $('menu').onclick=()=>{running=false;vehicle.speed=0;keys.clear();joy=[0,0];stick.style.transform='none';$('settings').hidden=false};$('resume').onclick=()=>{$('settings').hidden=true;running=true};$('reset').onclick=()=>{resetPlayer();$('settings').hidden=true;running=true};$('quality').onchange=e=>{quality=Number(e.target.value);resize()};$('sensitivity').oninput=e=>sens=Number(e.target.value);$('miniToggle').onclick=()=>{let c=$('miniToggle').parentElement.classList.toggle('collapsed');$('miniToggle').textContent=c?'+':'−'};
 $('start').onclick=()=>{$('overlay').hidden=true;running=true;setTimeout(()=>$('hint').style.opacity='.45',7000)};
 $('retry').onclick=()=>location.reload();
-async function boot(){try{initGL();$('bar').style.width='22%';const terrain=loadTerrain();const landmarkRequest=fetch('data/landmarks.json').then(r=>r.ok?r.json():{places:[]}).catch(()=>({places:[]}));const res=await fetch('data/okpo-index.json');if(!res.ok)throw new Error('지도 파일을 열 수 없습니다 ('+res.status+').');const index=await res.json(),data={roads:[],buildings:[],coast:[],parks:[]};const parts=await Promise.all(index.parts.map(async p=>{const r=await fetch('data/'+p);if(!r.ok)throw new Error('지도 파일 일부를 열 수 없습니다.');return r.json()}));for(const part of parts)for(const k of Object.keys(data))if(part[k])data[k].push(...part[k]);if(!data.roads?.length||!data.buildings?.length)throw new Error('지도 데이터가 비어 있습니다.');$('loadingText').textContent='옥포의 도로 '+data.roads.length+'개와 건물 '+data.buildings.length+'개를 불러왔어요.';$('bar').style.width='49%';const terrainOK=await terrain;data.landmarks=(await landmarkRequest).places||[];$('loadingText').textContent='3D 지형과 건물을 생성하는 중...';$('bar').style.width='78%';await new Promise(r=>setTimeout(r,30));makeWorld(data);makeActor();makeCar();try{makeSigns()}catch(e){console.warn("Signs:",e.message)}loaded=true;$('bar').style.width='100%';$('loadingText').textContent='옥포 지도를 준비했어요.';$('loadDetail').textContent=data.roads.length+'개 도로 · '+data.buildings.length+'개 건물 · '+data.landmarks.length+'곳 지명 자료 · '+(terrainOK?'실제 표고 데이터':'표고 서버 연결 불가: 평탄 지형');$('start').disabled=false;$('start').textContent='옥포 탐험하기';terrainStatus=terrainOK?'':'표고 로딩 실패 · 평탄 지형';$('status').textContent=terrainStatus;requestAnimationFrame(frame)
+async function boot(){try{initGL();$('bar').style.width='22%';const terrain=loadTerrain();const extraRequest=fetch('data/extra-buildings.json').then(r=>{if(!r.ok)throw Error('추가 건물 데이터 파일을 열 수 없습니다.');return r.json()}).catch(()=>({buildings:[]}));const landmarkRequest=fetch('data/landmarks.json').then(r=>r.ok?r.json():{places:[]}).catch(()=>({places:[]}));const res=await fetch('data/okpo-index.json');if(!res.ok)throw new Error('지도 파일을 열 수 없습니다 ('+res.status+').');const index=await res.json(),data={roads:[],buildings:[],coast:[],parks:[]};const parts=await Promise.all(index.parts.map(async p=>{const r=await fetch('data/'+p);if(!r.ok)throw new Error('지도 파일 일부를 열 수 없습니다.');return r.json()}));for(const part of parts)for(const k of Object.keys(data))if(part[k])data[k].push(...part[k]);if(!data.roads?.length||!data.buildings?.length)throw new Error('지도 데이터가 비어 있습니다.');const extra=(await extraRequest).buildings||[];data.buildings.push(...extra);$('extraCredit').hidden=!extra.length;$('loadingText').textContent='옥포의 도로 '+data.roads.length+'개와 건물 '+data.buildings.length+'개를 불러왔어요.';$('bar').style.width='49%';const terrainOK=await terrain;data.landmarks=(await landmarkRequest).places||[];$('loadingText').textContent='3D 지형과 건물을 생성하는 중...';$('bar').style.width='78%';await new Promise(r=>setTimeout(r,30));makeWorld(data);makeActor();makeCar();try{makeSigns()}catch(e){console.warn("Signs:",e.message)}loaded=true;$('bar').style.width='100%';$('loadingText').textContent='옥포 지도를 준비했어요.';$('loadDetail').textContent=data.roads.length+'개 도로 · '+data.buildings.length+'개 건물 (추가 '+extra.length+'개) · '+data.landmarks.length+'곳 지명 자료 · '+(terrainOK?'실제 표고 데이터':'표고 서버 연결 불가: 평탄 지형');$('start').disabled=false;$('start').textContent='옥포 탐험하기';terrainStatus=terrainOK?'':'표고 로딩 실패 · 평탄 지형';$('status').textContent=terrainStatus;requestAnimationFrame(frame)
  }catch(e){console.error(e);$('loadingText').textContent='시작하지 못했습니다: '+e.message;$('loadDetail').textContent='웹 서버에서 게임을 열고 다시 시도하세요.';$('retry').hidden=false;$('bar').style.width='0%'}}
 boot();
