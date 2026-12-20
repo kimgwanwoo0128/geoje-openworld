@@ -45,3 +45,8 @@ GitHub Pages가 활성화된 경우 Pages URL로 접속합니다. iPad Safari �
 - 원 데이터: [Overture Maps Foundation Buildings](https://docs.overturemaps.org/attribution/), ODbL 1.0. Overture Buildings 출처에는 © OpenStreetMap contributors, Esri Community Maps contributors, Microsoft Global ML Building Footprints, Google Open Buildings, USGS 3D Elevation Program, Qian Shi et al. East Asian Countries building data (doi:10.5281/zenodo.8174931), IGN BTN 2024 및 City of Vancouver가 포함됩니다. 상세 출처와 라이선스는 위 문서를 참고하세요.
 - `data/extra-buildings.json`은 별도 ODbL 영역 추출이며 `fetch_extra_buildings.py`로 재생성할 수 있습니다. 런타임은 외부 벡터 타일 서비스를 호출하지 않습니다.
 - 점프 높이는 약 1.18m의 게임용 설정입니다. 건물 점프 통과 및 지붕 위 착지는 아직 지원하지 않습니다.
+
+### v0.5 — 8개 구역 중간 점검
+- 옥포중앙로, 국제시장, 옥포로, 옥포대첩로, 국산1길, 성산로, 진목로 등 사용자 제공 사진을 참고한 41개 건물 외장 모델과 도로 표시.
+- 사진은 배포 파일에 포함하지 않았으며, 건물 외형·간판은 사진에 보이는 특징을 바탕으로 제작한 독립적인 저폴리 근사 모델입니다. 정확한 현황 측량 자료는 아닙니다.
+- 시작 화면과 설정에 구역 선택 및 이동 기능을 추가했습니다. 건물 내부 미구현.

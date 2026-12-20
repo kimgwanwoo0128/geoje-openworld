@@ -85,9 +85,18 @@ function addRoad(m,r){
  const a=p[i-1],b=p[i],len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(len<.1)continue;let nx=-(b[1]-a[1])/len,nz=(b[0]-a[0])/len,n=Math.ceil(len/14);
  for(let k=0;k<n;k++){const A=[mix(a[0],b[0],k/n),mix(a[1],b[1],k/n)],B=[mix(a[0],b[0],(k+1)/n),mix(a[1],b[1],(k+1)/n)];
   const q=(v,l,dy)=>[v[0]+nx*l,height(v[0]+nx*l,v[1]+nz*l)+dy,v[1]+nz*l];
-  if(border)m.quad(q(A,w/2+border,.08),q(B,w/2+border,.08),q(B,-w/2-border,.08),q(A,-w/2-border,.08),rgb(151,154,148));
-  m.quad(q(A,w/2,.16),q(B,w/2,.16),q(B,-w/2,.16),q(A,-w/2,.16),col);
-  if(w>=9){const d=Math.hypot(B[0]-A[0],B[1]-A[1]);if(d>2){let C=[mix(A[0],B[0],.35),mix(A[1],B[1],.35)],D=[mix(A[0],B[0],.65),mix(A[1],B[1],.65)];m.quad(q(C,.12,.19),q(D,.12,.19),q(D,-.12,.19),q(C,-.12,.19),rgb(221,180,65))}}
+  const zone=surveyZoneAt((A[0]+B[0])/2,(A[1]+B[1])/2),street=zone&&w>=4&&r.name;
+  const sidewalk=street?(zone.yellow?rgb(172,135,117):rgb(135,158,147)):rgb(151,154,148);
+  const surface=street&&zone.yellow&&w<10?rgb(136,116,91):col;
+  const curb=street?1.2:border;
+  if(curb)m.quad(q(A,w/2+curb,.08),q(B,w/2+curb,.08),q(B,-w/2-curb,.08),q(A,-w/2-curb,.08),sidewalk);
+  m.quad(q(A,w/2,.16),q(B,w/2,.16),q(B,-w/2,.16),q(A,-w/2,.16),surface);
+  if(street){
+   const line=rgb(219,178,51);
+   for(const j of [-1,1])m.quad(q(A,j*(w/2-.18),.192),q(B,j*(w/2-.18),.192),q(B,j*(w/2-.25),.192),q(A,j*(w/2-.25),.192),line);
+   if(w>=5.8){m.quad(q(A,.065,.193),q(B,.065,.193),q(B,-.065,.193),q(A,-.065,.193),line)}
+  }
+  if(w>=9&&!street){const d=Math.hypot(B[0]-A[0],B[1]-A[1]);if(d>2){let C=[mix(A[0],B[0],.35),mix(A[1],B[1],.35)],D=[mix(A[0],B[0],.65),mix(A[1],B[1],.65)];m.quad(q(C,.12,.19),q(D,.12,.19),q(D,-.12,.19),q(C,-.12,.19),rgb(221,180,65))}}
  }
  }
 }
@@ -99,9 +108,12 @@ function addBuilding(m,b,i){
  if(['retail','commercial','hotel'].includes(b.type)){material=5;col=[rgb(184,192,188),rgb(207,197,174),rgb(179,187,198)][i%3]}
  if(['school','public','hospital','kindergarten'].includes(b.type)){material=6;col=[rgb(218,207,180),rgb(211,221,218),rgb(179,127,109)][i%3]}
  if(b.type==='house')col=[rgb(206,186,164),rgb(226,216,199),rgb(185,190,184)][i%3];
+ if(b.detail){col=b.detail.wall;material=0}
+ let area=p.reduce((sum,a,j)=>{const c=p[(j+1)%p.length];return sum+a[0]*c[1]-c[0]*a[1]},0);
  let roof=col.map(v=>v*.76);if(b.type==='house')roof=[rgb(111,119,119),rgb(113,88,68),rgb(91,124,128)][i%3];
- for(let j=0;j<p.length;j++){let a=p[j],c=p[(j+1)%p.length],dx=c[0]-a[0],dz=c[1]-a[1],len=Math.hypot(dx,dz);if(len<.1)continue;let side=.78+.19*Math.abs(dx/len);let ca=col.map(v=>v*side);m.quad([a[0],height(...a)-.1,a[1]],[c[0],height(...c)-.1,c[1]],[c[0],y+h,c[1]],[a[0],y+h,a[1]],ca,material,[[0,0],[len,0],[len,h],[0,h]])}
+ for(let j=0;j<p.length;j++){let a=p[j],c=p[(j+1)%p.length],dx=c[0]-a[0],dz=c[1]-a[1],len=Math.hypot(dx,dz);if(len<.1)continue;let side=.78+.19*Math.abs(dx/len);let ca=col.map(v=>v*side);m.quad([a[0],height(...a)-.1,a[1]],[c[0],height(...c)-.1,c[1]],[c[0],y+h,c[1]],[a[0],y+h,a[1]],ca,material,[[0,0],[len,0],[len,h],[0,h]]);if(b.detail)surveyFacade(m,b,a,c,y,side,area)}
  for(const t of triangles(p))m.tri(...t.map(v=>[v[0],y+h,v[1]]),roof);
+ if(b.detail)surveyRoof(m,b,y);
  const x0=Math.min(...p.map(v=>v[0])),x1=Math.max(...p.map(v=>v[0])),z0=Math.min(...p.map(v=>v[1])),z1=Math.max(...p.map(v=>v[1]));
  for(let x=Math.floor(x0/CELL);x<=Math.floor(x1/CELL);x++)for(let z=Math.floor(z0/CELL);z<=Math.floor(z1/CELL);z++){let k=x+','+z;if(!world.grid.has(k))world.grid.set(k,[]);world.grid.get(k).push(b)}
 }
@@ -170,13 +182,14 @@ function defaultBuildingHeight(r,p){
  return area<35?3.3:area<100?6.2:area<320?9:12
 }
 function makeWorld(data){
- world={roads:data.roads.map(r=>({p:r[0].map(toXZ),type:r[1],name:r[2],w:clamp(parseFloat(r[3])||parseFloat(r[4])*3||roadWidths[r[1]]||4,1,24)})),buildings:data.buildings.map(r=>{const p=clean(r[0]);return {p,type:r[1],name:r[4],h:clamp(defaultBuildingHeight(r,p),2.7,120)}}).filter(b=>b.p.length>=3),coast:data.coast.map(p=>p.map(toXZ)),parks:data.parks.map(clean),grid:new Map()};
+ world={roads:data.roads.map(r=>({p:r[0].map(toXZ),type:r[1],name:r[2],w:clamp(parseFloat(r[3])||parseFloat(r[4])*3||roadWidths[r[1]]||4,1,24)})),buildings:data.buildings.map((r,sourceId)=>{const p=clean(r[0]);return {p,sourceId,type:r[1],name:r[4],h:clamp(defaultBuildingHeight(r,p),2.7,120)}}).filter(b=>b.p.length>=3),coast:data.coast.map(p=>p.map(toXZ)),parks:data.parks.map(clean),grid:new Map()};
+ configureSurvey();
  let mesh=new Mesh(),nx=dem?dem.width-1:110,nz=dem?dem.height-1:110,sx=(bounds.x1-bounds.x0)/nx,sz=(bounds.z1-bounds.z0)/nz;const pt=(x,z)=>[x,height(x,z)-.12,z];for(let ix=0;ix<nx;ix++)for(let iz=0;iz<nz;iz++){let a=bounds.x0+ix*sx,b=bounds.z0+iz*sz,c=a+sx,d=b+sz,isSea=sea((a+c)/2,(b+d)/2);let h=height((a+c)/2,(b+d)/2),base=isSea?rgb(61,133,160):h>100?rgb(66,107,76):h>40?rgb(104,141,95):rgb(166,173,143);
  const dx=(height(c,b)-height(a,b))/sx,dz=(height(a,d)-height(a,b))/sz,shade=isSea?1:clamp(1.04+(dx*.35-dz*.24),.68,1.2),col=base.map(v=>clamp(v*shade,0,1));
  if(isSea)mesh.quad([a,.04,b],[c,.04,b],[c,.04,d],[a,.04,d],col,3);else mesh.quad(pt(a,b),pt(c,b),pt(c,d),pt(a,d),col,2)}
  for(const p of world.parks)if(p.length>2&&p.length<220)for(const t of triangles(p))mesh.tri(...t.map(v=>[v[0],height(...v)+.02,v[1]]),rgb(111,151,100),2);
  for(const r of world.roads)addRoad(mesh,r);
- world.buildings.forEach((b,i)=>addBuilding(mesh,b,i));addMarketCanopy(mesh);addScenery(mesh);staticMesh=mesh.upload();makePlaces(data.landmarks||[]);
+ world.buildings.forEach((b,i)=>addBuilding(mesh,b,i));addMarketCanopy(mesh);addScenery(mesh);surveyCrossings(mesh);staticMesh=mesh.upload();makePlaces(data.landmarks||[]);
  let best=Infinity;for(const r of world.roads){if(r.w<3.5||['service','track'].includes(r.type))continue;for(let i=1;i<r.p.length;i++){let q=segClosest(0,0,r.p[i-1],r.p[i]);if(q[2]<best&&!blocked(q[0],q[1])){best=q[2];spawn.x=q[0];spawn.z=q[1]}}}resetPlayer();
 }
 function resetPlayer(){player.x=spawn.x;player.z=spawn.z;player.y=height(player.x,player.z);player.walk=0;player.jumpHeight=0;player.jumpVelocity=0;vehicle.active=false;vehicle.speed=0;syncModeHUD()}
@@ -341,9 +354,9 @@ function makeSigns(){
  const atlas=document.createElement('canvas');atlas.width=atlas.height=1024;
  const dc=atlas.getContext('2d');if(!dc)return;
  const verts=[],signs=[],used=new Set();
- const sorted=world.buildings.filter(b=>b.name&&b.type!=='house'&&!/호텔|모텔|교습소|학원/.test(b.name)).sort((a,b)=>(a.type==='apartments'?1:0)-(b.type==='apartments'?1:0));
+ const sorted=world.buildings.filter(b=>b.detail?.sign||(b.name&&b.type!=='house'&&!/호텔|모텔|교습소|학원/.test(b.name))).sort((a,b)=>Number(!!b.detail?.sign)-Number(!!a.detail?.sign)||(a.type==='apartments'?1:0)-(b.type==='apartments'?1:0));
  for(const b of sorted){
-  const name=normalizeName(b.type==='apartments'?complexName(b.name):b.name);
+  const name=b.detail?.sign||normalizeName(b.type==='apartments'?complexName(b.name):b.name);
   if(!name||used.has(name)||signs.length>=58)continue;
   let edge=null,score=-Infinity,area=0;
   for(let i=0;i<b.p.length;i++){const a=b.p[i],q=b.p[(i+1)%b.p.length];area+=a[0]*q[1]-q[0]*a[1]}
@@ -354,9 +367,9 @@ function makeSigns(){
    const value=len*.22-distance;if(value>score){score=value;edge={mid,n,dx:dx/len,dz:dz/len,len}}
   }
   if(!edge)continue;used.add(name);
-  const w=Math.min(edge.len*.81,clamp(name.length*.83,3.0,b.type==='apartments'?11:8)),h=clamp(w/4,.68,1.6),[x,z]=edge.mid,base=height(x,z)+(b.type==='apartments'?Math.min(8,b.h*.25):Math.min(2.7,b.h*.40));
-  const dx=edge.dx*w/2,dz=edge.dz*w/2,ox=edge.n[0]*.075,oz=edge.n[1]*.075;
-  signs.push({name,type:b.type,a:[x-dx+ox,base,z-dz+oz],b:[x+dx+ox,base,z+dz+oz],h,flip:area>0})
+  const w=Math.min(edge.len*.81,clamp(name.length*.83,3.0,b.type==='apartments'?11:8)),h=clamp(w/4,.68,1.6),[x,z]=edge.mid,base=b.detail?.sign?b.detail.ground+Math.min(2.52,b.h*.68):height(x,z)+(b.type==='apartments'?Math.min(8,b.h*.25):Math.min(2.7,b.h*.40));
+  const dx=edge.dx*w/2,dz=edge.dz*w/2,ox=edge.n[0]*.13,oz=edge.n[1]*.13;
+  signs.push({name,type:b.type,bg:b.detail?.bg,a:[x-dx+ox,base,z-dz+oz],b:[x+dx+ox,base,z+dz+oz],h,flip:area>0})
  }
  // Market arch sign at the actual OSM footway entrances. Text and styling are original.
  for(const r of world.roads.filter(r=>r.name==='옥포로19길'&&r.type==='footway')){
@@ -367,7 +380,7 @@ function makeSigns(){
  }
  for(let i=0;i<signs.length;i++){
   const t=signs[i],cx=(i%4)*256,cy=Math.floor(i/4)*64;
-  dc.fillStyle=t.type==='market'?'#245f5a':t.type==='apartments'?'#e5e4d9':'#355761';dc.fillRect(cx,cy,256,64);
+  dc.fillStyle=t.bg|| (t.type==='market'?'#245f5a':t.type==='apartments'?'#e5e4d9':'#355761');dc.fillRect(cx,cy,256,64);
   dc.strokeStyle=t.type==='apartments'?'#6b7c76':'#d2e8d5';dc.lineWidth=3;dc.strokeRect(cx+2,cy+2,252,60);
   dc.fillStyle=t.type==='apartments'?'#2b4545':'#fff4d7';dc.font='bold 30px sans-serif';let size=30;while(dc.measureText(t.name).width>238&&size>15){size--;dc.font='bold '+size+'px sans-serif'}dc.textAlign='center';dc.textBaseline='middle';dc.fillText(t.name,cx+128,cy+32);
   const u0=(cx+2)/1024,u1=(cx+254)/1024,v0=(cy+2)/1024,v1=(cy+62)/1024,a=t.a,b=t.b,A=[a[0],a[1]+t.h,a[2]],B=[b[0],b[1]+t.h,b[2]];
@@ -430,8 +443,10 @@ addEventListener('blur',()=>{keys.clear();joy=[0,0];padId=null;lookId=null;stick
 $('view').onclick=switchView;$('vehicle').onclick=toggleVehicle;$('jump').onclick=jump;$('placesToggle').onclick=()=>{showPlaces=!showPlaces;$('placesToggle').setAttribute('aria-pressed',String(showPlaces));$('placesToggle').classList.toggle('active',showPlaces);$('placeLabels').hidden=!showPlaces};
 $('run').onclick=()=>{if(vehicle.active){vehicle.speed=0;return}runMode=!runMode;syncModeHUD()};
 $('menu').onclick=()=>{running=false;vehicle.speed=0;keys.clear();joy=[0,0];stick.style.transform='none';$('settings').hidden=false};$('resume').onclick=()=>{$('settings').hidden=true;running=true};$('reset').onclick=()=>{resetPlayer();$('settings').hidden=true;running=true};$('quality').onchange=e=>{quality=Number(e.target.value);resize()};$('sensitivity').oninput=e=>sens=Number(e.target.value);$('miniToggle').onclick=()=>{let c=$('miniToggle').parentElement.classList.toggle('collapsed');$('miniToggle').textContent=c?'+':'−'};
-$('start').onclick=()=>{$('overlay').hidden=true;running=true;setTimeout(()=>$('hint').style.opacity='.45',7000)};
+for(let i=0;i<SURVEY_ZONES.length;i++){for(const target of ['surveyJump','startZone']){let o=document.createElement('option');o.value=String(i);o.textContent=SURVEY_ZONES[i].name;$(target).appendChild(o)}}
+$('goSurvey').onclick=()=>{if(jumpSurvey(Number($('surveyJump').value))){$('settings').hidden=true;running=true;stick.style.transform='none'}};
+$('start').onclick=()=>{jumpSurvey(Number($('startZone').value));$('overlay').hidden=true;running=true;setTimeout(()=>$('hint').style.opacity='.45',7000)};
 $('retry').onclick=()=>location.reload();
-async function boot(){try{initGL();$('bar').style.width='22%';const terrain=loadTerrain();const extraRequest=fetch('data/extra-buildings.json').then(r=>{if(!r.ok)throw Error('추가 건물 데이터 파일을 열 수 없습니다.');return r.json()}).catch(()=>({buildings:[]}));const landmarkRequest=fetch('data/landmarks.json').then(r=>r.ok?r.json():{places:[]}).catch(()=>({places:[]}));const res=await fetch('data/okpo-index.json');if(!res.ok)throw new Error('지도 파일을 열 수 없습니다 ('+res.status+').');const index=await res.json(),data={roads:[],buildings:[],coast:[],parks:[]};const parts=await Promise.all(index.parts.map(async p=>{const r=await fetch('data/'+p);if(!r.ok)throw new Error('지도 파일 일부를 열 수 없습니다.');return r.json()}));for(const part of parts)for(const k of Object.keys(data))if(part[k])data[k].push(...part[k]);if(!data.roads?.length||!data.buildings?.length)throw new Error('지도 데이터가 비어 있습니다.');const extra=(await extraRequest).buildings||[];data.buildings.push(...extra);$('extraCredit').hidden=!extra.length;$('loadingText').textContent='옥포의 도로 '+data.roads.length+'개와 건물 '+data.buildings.length+'개를 불러왔어요.';$('bar').style.width='49%';const terrainOK=await terrain;data.landmarks=(await landmarkRequest).places||[];$('loadingText').textContent='3D 지형과 건물을 생성하는 중...';$('bar').style.width='78%';await new Promise(r=>setTimeout(r,30));makeWorld(data);makeActor();makeCar();try{makeSigns()}catch(e){console.warn("Signs:",e.message)}loaded=true;$('bar').style.width='100%';$('loadingText').textContent='옥포 지도를 준비했어요.';$('loadDetail').textContent=data.roads.length+'개 도로 · '+data.buildings.length+'개 건물 (추가 '+extra.length+'개) · '+data.landmarks.length+'곳 지명 자료 · '+(terrainOK?'실제 표고 데이터':'표고 서버 연결 불가: 평탄 지형');$('start').disabled=false;$('start').textContent='옥포 탐험하기';terrainStatus=terrainOK?'':'표고 로딩 실패 · 평탄 지형';$('status').textContent=terrainStatus;requestAnimationFrame(frame)
+async function boot(){try{initGL();$('bar').style.width='22%';const terrain=loadTerrain();const extraRequest=fetch('data/extra-buildings.json').then(r=>{if(!r.ok)throw Error('추가 건물 데이터 파일을 열 수 없습니다.');return r.json()}).catch(()=>({buildings:[]}));const landmarkRequest=fetch('data/landmarks.json').then(r=>r.ok?r.json():{places:[]}).catch(()=>({places:[]}));const res=await fetch('data/okpo-index.json');if(!res.ok)throw new Error('지도 파일을 열 수 없습니다 ('+res.status+').');const index=await res.json(),data={roads:[],buildings:[],coast:[],parks:[]};const parts=await Promise.all(index.parts.map(async p=>{const r=await fetch('data/'+p);if(!r.ok)throw new Error('지도 파일 일부를 열 수 없습니다.');return r.json()}));for(const part of parts)for(const k of Object.keys(data))if(part[k])data[k].push(...part[k]);if(!data.roads?.length||!data.buildings?.length)throw new Error('지도 데이터가 비어 있습니다.');const extra=(await extraRequest).buildings||[];data.buildings.push(...extra);$('extraCredit').hidden=!extra.length;$('loadingText').textContent='옥포의 도로 '+data.roads.length+'개와 건물 '+data.buildings.length+'개를 불러왔어요.';$('bar').style.width='49%';const terrainOK=await terrain;data.landmarks=(await landmarkRequest).places||[];$('loadingText').textContent='3D 지형과 건물을 생성하는 중...';$('bar').style.width='78%';await new Promise(r=>setTimeout(r,30));makeWorld(data);makeActor();makeCar();try{makeSigns()}catch(e){console.warn("Signs:",e.message)}loaded=true;$('bar').style.width='100%';$('loadingText').textContent='옥포 지도를 준비했어요.';$('loadDetail').textContent=data.roads.length+'개 도로 · '+data.buildings.length+'개 건물 (추가 '+extra.length+'개) · '+data.landmarks.length+'곳 지명 자료 · 사진 참고 8구역 · '+(terrainOK?'실제 표고 데이터':'표고 서버 연결 불가: 평탄 지형');$('start').disabled=false;$('start').textContent='옥포 탐험하기';terrainStatus=terrainOK?'':'표고 로딩 실패 · 평탄 지형';$('status').textContent=terrainStatus;requestAnimationFrame(frame)
  }catch(e){console.error(e);$('loadingText').textContent='시작하지 못했습니다: '+e.message;$('loadDetail').textContent='웹 서버에서 게임을 열고 다시 시도하세요.';$('retry').hidden=false;$('bar').style.width='0%'}}
 boot();
