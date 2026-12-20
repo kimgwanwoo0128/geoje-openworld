@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#172327">
 <title>OKPO / 옥포 산책</title>
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 <main id="game">
@@ -26,7 +26,7 @@
   <footer><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · ODbL</a><a id="extraCredit" href="https://docs.overturemaps.org/attribution/" target="_blank" rel="noopener" hidden>Overture Maps · ODbL</a><span id="demCredit"></span></footer>
   <section id="overlay" class="overlay">
     <div class="panel">
-      <p class="eyebrow">GEOJE · V0.5 중간 점검</p><h1>옥포를 탐험하다<span>.</span></h1>
+      <p class="eyebrow">GEOJE · V0.6 그래픽 개선</p><h1>옥포를 탐험하다<span>.</span></h1>
       <p id="loadingText">실제 도로와 건물 데이터를 불러오는 중...</p>
       <div class="progress"><i id="bar"></i></div>
       <label class="zone-label">시작 구역<select id="startZone"></select></label>
@@ -36,10 +36,11 @@
     </div>
   </section>
   <section id="settings" class="overlay" hidden>
-    <div class="panel settings"><h2>게임 설정</h2><label>그래픽 품질<select id="quality"><option value="1">균형</option><option value="0.75">절전</option><option value="1.5">고화질</option></select></label><label>카메라 감도<input id="sensitivity" type="range" min=".35" max="2" step=".1" value="1"></label><label>사진 참고 구역<select id="surveyJump"></select></label><button id="goSurvey">선택 구역으로 이동</button><button id="reset">시작 위치로 돌아가기</button><button id="resume">계속 탐험</button><p>키보드: WASD 이동 / 운전 · 방향키 카메라 · E 승하차 · Shift 달리기 · V 시점 · Space 점프 / 차량 정지</p><p>중간 점검: 8개 구역 외형 보강 · 건물 내부 미구현.</p></div>
+    <div class="panel settings"><h2>게임 설정</h2><label>그래픽 품질<select id="quality"><option value="0.75">절전</option><option value="1">균형</option><option value="1.5" selected>고화질</option><option value="2">최고 해상도</option></select></label><label>카메라 감도<input id="sensitivity" type="range" min=".35" max="2" step=".1" value="1"></label><label>사진 참고 구역<select id="surveyJump"></select></label><button id="goSurvey">선택 구역으로 이동</button><button id="reset">시작 위치로 돌아가기</button><button id="resume">계속 탐험</button><p>키보드: WASD 이동 / 운전 · 방향키 카메라 · E 승하차 · Shift 달리기 · V 시점 · Space 점프 / 차량 정지</p><p>중간 점검: 5·6·7구역 재모델링 및 반도유보라 추가 · 건물 내부 미구현.</p></div>
   </section>
 </main>
-<script src="detail.js?v=5"></script>
-<script src="app.js?v=5"></script>
+<script src="detail.js?v=6"></script>
+<script src="architecture.js?v=6"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

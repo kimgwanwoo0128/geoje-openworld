@@ -9,7 +9,8 @@ const SURVEY_ZONES=[
  {name:'5 · 옥포대첩로',ll:[128.693891,34.894079]},
  {name:'6 · 국산1길',ll:[128.692592,34.896258],yellow:true},
  {name:'7 · 옥포중앙로·성산로',ll:[128.69576,34.896412]},
- {name:'8 · 진목로 언덕',ll:[128.68703,34.896476],quiet:true}
+ {name:'8 · 진목로 언덕',ll:[128.68703,34.896476],quiet:true},
+ {name:'9 · 반도유보라 인근',ll:[128.68899,34.88934],quiet:true}
 ];
 // footprint source index (stable in the version 4 map data).
 const PHOTO_BUILDINGS={
@@ -49,6 +50,7 @@ function configureSurvey(){
   b.h=d[1];b.detail.ground=Math.max(...b.p.map(v=>height(...v)));
  }
  for(const z of SURVEY_ZONES)z.p=toXZ(z.ll);
+ ARCH_SIGNS.length=0;addBandoComplex();
 }
 function surveyZoneAt(x,z,radius=85){
  let out=null,best=radius*radius;for(const s of SURVEY_ZONES){const d=(x-s.p[0])**2+(z-s.p[1])**2;if(d<best){best=d;out=s}}return out
@@ -139,7 +141,7 @@ function surveyCrossings(m){
    if(d<3||blocked(cx,cz))continue;
    const P=(along,lateral)=>{const X=cx+ux*along+nx*lateral,Z=cz+uz*along+nz*lateral;return [X,height(X,Z)+.205,Z]};
    const count=Math.max(4,Math.round(a.w/1.15)),sw=(a.w-.45)/count;
-   for(let j=0;j<count;j++){const lo=-a.w/2+.23+j*sw,hi=lo+sw*.56;m.quad(P(-1.25,lo),P(1.25,lo),P(1.25,hi),P(-1.25,hi),s.yellow?rgb(243,203,65):rgb(226,226,215))}
+   for(let j=0;j<count;j++){const lo=-a.w/2+.23+j*sw,hi=lo+sw*.56;m.quad(P(-1.25,lo),P(1.25,lo),P(1.25,hi),P(-1.25,hi),s.yellow?rgb(243,203,65):rgb(226,226,215),MAT.mark)}
    // Sidewalk vegetation and poles are decorative and checked against building footprints.
    for(const sign of [-1,1]){
     let px=cx+ux*6+nx*(a.w/2+1.1)*sign,pz=cz+uz*6+nz*(a.w/2+1.1)*sign;
@@ -153,13 +155,15 @@ function surveyCrossings(m){
 }
 function jumpSurvey(index){
  const s=SURVEY_ZONES[index];if(!s||!world)return false;
+ const offsets={4:[0,17],5:[-16,1],6:[-4,17],8:[0,0]};
+ const o=offsets[index]||[0,0],aim=[s.p[0]+o[0],s.p[1]+o[1]];
  let best=Infinity,target=null,heading=0;
  for(const r of world.roads){if(r.w<3.5||['service','track'].includes(r.type))continue;
-  for(let i=1;i<r.p.length;i++){const a=r.p[i-1],b=r.p[i],q=segClosest(...s.p,a,b);if(q[2]>best||Math.hypot(a[0]-b[0],a[1]-b[1])<.5||blocked(q[0],q[1]))continue;
+  for(let i=1;i<r.p.length;i++){const a=r.p[i-1],b=r.p[i],q=segClosest(...aim,a,b);if(q[2]>best||Math.hypot(a[0]-b[0],a[1]-b[1])<.5||blocked(q[0],q[1]))continue;
    best=q[2];target=q;heading=Math.atan2(b[0]-a[0],a[1]-b[1])
   }
  }
  if(!target)return false;
  player.x=target[0];player.z=target[1];player.y=height(player.x,player.z);player.walk=0;player.jumpHeight=0;player.jumpVelocity=0;player.moving=false;
- vehicle.active=false;vehicle.speed=0;yaw=heading;pitch=.38;player.heading=yaw;joy=[0,0];keys.clear();syncModeHUD();notice(s.name);return true
+ vehicle.active=false;vehicle.speed=0;yaw=Math.hypot(...o)>1?Math.atan2(s.p[0]-player.x,player.z-s.p[1]):heading;pitch=.20;player.heading=yaw;joy=[0,0];keys.clear();syncModeHUD();notice(s.name);return true
 }

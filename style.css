@@ -12,3 +12,5 @@
 .right-controls #jump{background:#d5e9b9;color:#20362a;border-color:#e2f0cc}.right-controls #jump:active{background:#88b798;color:#fff}.right-controls{max-width:350px}@media(max-width:650px){.right-controls{max-width:220px}#hint{display:none}}
 
 .panel{max-height:calc(100dvh - 40px);overflow:auto;touch-action:pan-y}.zone-label{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:14px;margin:14px 0 8px}.zone-label select,.settings select{background:#2b444a;color:#fff;border:1px solid #688087;padding:8px;border-radius:9px;max-width:70%;font-size:14px}
+
+#game{background:linear-gradient(180deg,#328cd4 0%,#75b6df 55%,#c3dbe7 85%,#b3ccd5 100%)}
