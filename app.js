@@ -508,7 +508,7 @@ function frame(t){
   eye=[player.x,feetY+(vehicle.active?1.37:1.65),player.z];
   const a=pitch-.38;target=[player.x+forward[0]*10*Math.cos(a),eye[1]-10*Math.sin(a),player.z+forward[1]*10*Math.cos(a)]
  }
- gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);const vp=mul(perspective(Math.PI/2.75,canvas.width/canvas.height,.12,2700),lookAt(eye,target));gl.uniformMatrix4fv(prog.u.vp,false,vp);gl.uniform3fv(prog.u.eye,eye);staticMesh.draw(eye,forward);drawActor();renderSigns(vp);
+ gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);const vp=mul(perspective(Math.PI/2.75,canvas.width/canvas.height,.12,2700),lookAt(eye,target));gl.uniformMatrix4fv(prog.u.vp,false,vp);gl.uniform3fv(prog.u.eye,eye);staticMesh.draw(eye,forward);drawActor();renderSigns(vp);window.okpoScan?.draw(vp);
  if(t-poiTime>100){updatePlaceLabels(vp,eye);poiTime=t}if(t-miniTime>180){drawMini();nearestRoad();$('speed').textContent=vehicle.active?Math.round(Math.abs(vehicle.speed)*3.6)+' km/h':'';miniTime=t}requestAnimationFrame(frame)
 }
 const pad=$('walkPad'),stick=$('stick');let padId=null,lookId=null,prev=null;
