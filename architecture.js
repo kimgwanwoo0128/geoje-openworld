@@ -259,6 +259,10 @@ function addStreetDetails(m){
 // approximate outdoor skyline reconstruction (four towers, up to 20 floors).
 function addBandoComplex(){
  const center=toXZ([128.68899,34.88877]);
+ uboraCenter=center;
+ // Fictional driveway inside the existing parcel. Keep the mapped street intact.
+ world.roads.push({type:'service',name:'',w:7,p:[-47,0,35].map(x=>[center[0]+x,center[1]])});
+ world.roads.push({type:'service',name:'',w:8,p:[-63,-48,-30,-8,0].map(z=>[center[0],center[1]+z])});
  const towers=[[-61,-25,20,101],[-17,17,20,102],[29,-17,19,103],[59,19,19,104]];
  for(const [x,z,f,n] of towers){
   const cx=center[0]+x,cz=center[1]+z;
@@ -270,15 +274,133 @@ function addBandoComplex(){
  }
 }
 function bandoFacade(m,b,a,c,y,side,area){
- const e=archEdge(m,b,a,c,y,side,area);if(!e)return;
- const {L,Q,B,signboard}=e,H=b.h,w=Math.max(1,Math.round(L/3.45)),pitch=L/w;
- const concrete=C('#e4e4dd'),charcoal=C('#545e64');
- Q(0,L,0,H,concrete,15);
- for(let k=0;k<w;k++){
-  const lo=k*pitch+.04,hi=(k+1)*pitch-.04;if(hi-lo<.4)continue;
-  B(lo,lo+.17,.4,H,.15,k%3?concrete:charcoal,MAT.tile);
-  for(let f=3.05;f<H;f+=9.15)B(lo+.12,hi-.05,f-.1,f,.21,concrete,MAT.stone);
+ const edge=archEdge(m,b,a,c,y,side,area);if(!edge)return;
+ const {L,Q,B,signboard}=edge,H=b.h,num=b.sourceId-3000;
+ const ivory=C('#e9e4d7'),slate=C('#46555c'),sand=C('#bbb09a'),bronze=C('#a48056');
+ const core=L>7&&L<10.5,end=L>14;
+ Q(0,L,0,H,core?slate:ivory,0);
+ B(0,L,-.15,3,.12,slate,MAT.stone);
+ B(0,L,H-.34,H+.58,.26,slate,MAT.metal);
+ if(L<3)return;
+ if(end||core){
+  const u=L/2;
+  B(u-2.1,u+2.1,3,H,.17,core?C('#35464e'):sand,MAT.stone);
+  for(const i of [-1,1])B(u+i*2.12-.06,u+i*2.12+.06,3,H,.23,bronze);
+  for(let j=1;j<Math.round(H/3.05)-4;j++){
+   const v=j*3.05;
+   Q(u-1.53,u+1.53,v+.5,v+2.3,black,0,.19);
+   for(const i of [-1,1])Q(u+i*.75-.68,u+i*.75+.68,v+.59,v+2.19,glassGreen,MAT.glass,.20);
+  }
+  signboard(u-2,u+2,H-6,H-3.5,String(num),'#33434a','#fff5dc',.26);
+  signboard(u-2,u+2,H-3.4,H-2.2,'UBORA','#33434a','#ddbb8e',.26);
+  if(core){
+   Q(u-1.58,u+1.58,0,2.55,black,0,.16);
+   for(const i of [-1,1])Q(u+i*.71-.68,u+i*.71+.68,.06,2.42,glassBlue,MAT.glass,.18);
+   B(u-2,u+2,2.54,2.76,1.5,sand,MAT.metal);
+   signboard(u-.97,u+.97,2.8,3.49,num+'동','#273941','#fff6e5',.22);
+  }
+  if(core)return;
  }
- B(0,L,H-.35,H+.35,.18,charcoal,MAT.stone);
- if(L>7){signboard(L*.3,L*.7,H-3.5,H-2,'UBORA','#545e64','#e9ebdf',.22)}
+ const bays=end?[[.6,4.3],[L-4.3,L-.6]]:Array.from({length:3},(_,j)=>[j*L/3+.18,(j+1)*L/3-.18]);
+ for(const [lo,hi] of bays){
+  B(lo-.13,lo+.01,3,H,.29,sand,MAT.stone);
+  for(let j=1;j<Math.round(H/3.05);j++){
+   const v=j*3.05,w=hi-lo,t=(lo+hi)/2;
+   Q(lo,hi,v+.36,v+2.81,black,0,.06);
+   const tint=['#70909a','#55747d','#9aaead','#5f7884','#90a2a0'][(j*7+Math.round(lo*5)+num)%5];
+   Q(lo+.08,hi-.08,v+.44,v+2.72,C(tint),MAT.glass,.08);
+   for(const x of [t-w*.22,t+w*.22])Q(x-.035,x+.035,v+.42,v+2.75,ivory,0,.11);
+   Q(lo,hi,v+1.04,v+1.10,ivory,0,.12);
+   Q(lo,hi,v+.29,v+.45,slate,0,.135);
+   if(j%3===0)B(lo,hi,v+.12,v+.30,.32,ivory,MAT.stone);
+  }
+ }
+}
+let uboraCenter;
+const entranceSolids=[];
+function uboraObstacle(x,z){
+ if(!uboraCenter)return false;
+ x-=uboraCenter[0];z-=uboraCenter[1];
+ if(Math.abs(x)>48||Math.abs(z)>65)return false;
+ return entranceSolids.some(([a,b,w,d])=>Math.abs(x-a)<w/2+.38&&Math.abs(z-b)<d/2+.38);
+}
+function addUboraEntrance(m){
+ const [X,Z]=uboraCenter,gate=-44;
+ entranceSolids.length=0;
+ const ground=(x,z)=>height(X+x,Z+z),laneEnd=-4;
+ function block(x,y,z,w,h,d,color,solid=false){
+  box(m,X+x,y,Z+z,w,h,d,C(color));
+  if(solid)entranceSolids.push([x,z,w,d]);
+ }
+ const stone='#b8ae98',metal='#35434a',brass='#c89c60';
+ const label=(name,x,z,y,w,h,bg,fg)=>ARCH_SIGNS.unshift({name,custom:true,flip:true,bg,fg,
+  a:[X+x-w/2,y,Z+z],b:[X+x+w/2,y,Z+z],h});
+ const lintel=Math.max(...[-6,0,6].map(x=>ground(x,gate)))+5.3;
+ block(0,lintel,gate,16,1.38,2.65,metal);
+ block(0,lintel+1.38,gate,16.4,.18,2.9,stone);
+ block(0,lintel+.08,gate,16.1,.065,2.75,brass);
+ label('거제 반도유보라',0,gate-1.36,lintel+.26,6.7,.94,'#303d43','#fff1cf');
+ for(const s of [-1,1]){
+  const x=s*6.1,y=ground(x,gate)-.6;
+  block(x,y,gate,1.34,lintel-y,2.1,stone,true);
+  block(x,y,gate-1.08,.67,lintel-y,.12,metal);
+  for(const k of [-1,1])block(x+k*.38,y,gate-1.1,.07,lintel-y,.12,brass);
+  for(let i=0;i<10;i++){
+   const u=s*(8.3+i*3),v=ground(u,gate);
+   block(u,v-.52,gate,3.02,1.5,.58,stone,true);
+   block(u,v+.98,gate,3.04,.13,.73,metal);
+   if(i%2===0)realisticTree(m,X+u,Z+gate+2.5,(i+1)/11);
+   for(let j=0;j<6;j++)block(u-1.25+j*.5,v+1.1,gate,.06,.72,.06,metal);
+   block(u,v+1.82,gate,3,.055,.08,metal);
+  }
+  for(const z of [-55,-49,-38,-30,-22,-14]){
+   const u=5.25*s,v=ground(u,z);
+   block(u,v-.18,z,.18,1.21,.18,metal,true);
+   block(u,v+.8,z,.2,.13,.2,'#ffe2a3');
+   if(z>-44)realisticTree(m,X+7.6*s,Z+z,.56);
+  }
+ }
+ // Low stepped hedges and warm street lighting at the driveway.
+ for(const side of [-1,1]){
+  for(let j=0;j<28;j++){
+   const x=side*(8+j*1.03),z=-45.18;
+   block(x,ground(x,z)-.13,z,1.09,.78+.10*Math.cos(j*7),1.02,j%3?'#567046':'#667c48');
+  }
+  for(let j=0;j<3;j++){
+   const x=side*(j===0?18:9),z=-54+j*21,y=ground(x,z);
+   block(x,y,z,.16,5.15,.16,metal,true);
+   block(x-.65*side,y+5.06,z,1.42,.12,.16,metal);
+   block(x-1.38*side,y+4.96,z,.85,.18,.44,metal);
+   block(x-1.38*side,y+4.91,z,.75,.06,.38,'#fff3ca');
+  }
+ }
+ // Guard booth and a separate illuminated name wall beside the lane.
+ const by=ground(-7.4,-37);
+ block(-7.4,by-.55,-37,4,3.48,4.8,stone,true);
+ block(-7.4,by+1,-37,4.06,1.54,4.87,'#426474');
+ for(const z of [-39.37,-38,-36,-34.63])block(-7.4,by+.97,z,4.14,1.62,.1,metal);
+ block(-7.4,by+2.86,-37,4.7,.32,5.5,metal);
+ const h=ground(12,-49);
+ block(12,h-.6,-49,10,2.65,1,metal,true);
+ block(12,h+2.05,-49,10.3,.15,1.2,stone);
+ label('U B O R A',12,-49.52,h+.67,6.6,1.06,'#303d43','#efd9b6');
+ function paint(l,r,a,b,color){
+  const pt=(x,z)=>[X+x,ground(x,z)+.31,Z+z];
+  m.quad(pt(l,a),pt(r,a),pt(r,b),pt(l,b),C(color),MAT.mark);
+ }
+ for(let j=0;j<10;j++)paint(j*.81-3.95,j*.81-3.49,-58,-55.4,'#ede9dd');
+ for(let z=-53;z<laneEnd;z+=2)paint(-.055,.055,z,z+1.97,'#e4b656');
+ for(const s of [-1,1])for(let z=-54;z<laneEnd;z+=2)paint(s*3.72-.06,s*3.72+.06,z,z+1.98,'#ebe6d5');
+}
+
+// Grade the coarse terrain samples under the fictional podium. Editing samples
+// keeps ground triangles and the road/physics height interpolation identical.
+function gradeUboraParcel(){
+ const [X,Z]=toXZ([128.68899,34.88877]),{width:w,height:h,values:v}=dem;
+ const datum=height(X,Z-63);
+ for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+  const x=mix(bounds.x0,bounds.x1,i/(w-1))-X,z=mix(bounds.z0,bounds.z1,j/(h-1))-Z;
+  const weight=clamp(1-Math.max(0,Math.abs(x)-93,-z-65,z-47)/68,0,1);
+  if(weight>0)v[j*w+i]=mix(v[j*w+i],datum+clamp(z+63,0,90)*.053,weight);
+ }
 }
