@@ -10,7 +10,7 @@ const SURVEY_ZONES=[
  {name:'6 · 국산1길',ll:[128.692592,34.896258],yellow:true},
  {name:'7 · 옥포중앙로·성산로',ll:[128.69576,34.896412]},
  {name:'8 · 진목로 언덕',ll:[128.68703,34.896476],quiet:true},
- {name:'9 · 반도유보라 인근',ll:[128.68899,34.88934],quiet:true}
+ {name:'9 · 서간도길 / 반도유보라',ll:[128.68899,34.88934],quiet:true}
 ];
 // footprint source index (stable in the version 4 map data).
 const PHOTO_BUILDINGS={
@@ -165,5 +165,5 @@ function jumpSurvey(index){
  }
  if(!target)return false;
  player.x=target[0];player.z=target[1];player.y=height(player.x,player.z);player.walk=0;player.jumpHeight=0;player.jumpVelocity=0;player.moving=false;
- vehicle.active=false;vehicle.speed=0;yaw=Math.hypot(...o)>1?Math.atan2(s.p[0]-player.x,player.z-s.p[1]):heading;pitch=.20;player.heading=yaw;joy=[0,0];keys.clear();syncModeHUD();notice(s.name);return true
+ vehicle.active=false;vehicle.speed=0;yaw=Math.hypot(...o)>1?Math.atan2(s.p[0]-player.x,player.z-s.p[1]):heading;pitch=.20;if(index===8){yaw=Math.PI;pitch=.02}player.heading=yaw;joy=[0,0];keys.clear();syncModeHUD();notice(s.name);return true
 }
