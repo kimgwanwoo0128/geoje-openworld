@@ -88,7 +88,10 @@ if(uShadowEnabled>.5&&((vM>1.5&&vM<2.5)||(vM>9.5&&vM<11.5)||(vM>13.5&&vM<14.5)))
  float sh=texture2D(uShadow,clamp(uv,0.,1.)).r;
  c=mix(c*vec3(.57,.65,.76),c,sh);
 }
-float fog=smoothstep(170.,1800.,vDist);c=mix(c,vec3(.69,.80,.87),fog);
+float luminance=dot(c,vec3(.299,.587,.114));
+c=mix(vec3(luminance),c,.86);
+c=(c-.42)*1.055+.42+mix(vec3(.015,.022,.032),vec3(.045,.021,-.013),luminance);
+float fog=smoothstep(95.,1450.,vDist);c=mix(c,vec3(.69,.80,.87),fog);
 gl_FragColor=vec4(clamp(c,0.,1.),1.);
 }
 `;
@@ -130,7 +133,7 @@ function box(mesh,x,y,z,w,h,d,col){
  for(const [p,q,f] of [[a,b,.86],[b,c,.74],[c,e,.93],[e,a,.82]])mesh.quad(p,q,up(q),up(p),col.map(v=>v*f));mesh.quad(up(a),up(b),up(c),up(e),col)
 }
 async function loadTerrain(){
- try{const r=await fetch('data/terrain.json');if(!r.ok)return false;let t=await r.json();if(t.values.length!==t.width*t.height)return false;dem=t;$('demCredit').innerHTML='<a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain: Mapzen / AWS</a>';return true}catch(e){return false}
+ try{const r=await fetch('data/terrain.json');if(!r.ok)return false;let t=await r.json();if(t.values.length!==t.width*t.height)return false;dem=t;gradeUboraParcel();$('demCredit').innerHTML='<a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain: Mapzen / AWS</a>';return true}catch(e){return false}
 }
 function height(x,z){
  if(!dem)return 0;let fx=clamp((x-bounds.x0)/(bounds.x1-bounds.x0)*(dem.width-1),0,dem.width-1),fy=clamp((z-bounds.z0)/(bounds.z1-bounds.z0)*(dem.height-1),0,dem.height-1);
@@ -192,6 +195,7 @@ function addBuilding(m,b,i){
  for(let x=Math.floor(x0/CELL);x<=Math.floor(x1/CELL);x++)for(let z=Math.floor(z0/CELL);z<=Math.floor(z1/CELL);z++){let k=x+','+z;if(!world.grid.has(k))world.grid.set(k,[]);world.grid.get(k).push(b)}
 }
 function blocked(x,z){
+ if(uboraObstacle(x,z))return true;
  if(x<bounds.x0+3||x>bounds.x1-3||z<bounds.z0+3||z>bounds.z1-3||sea(x,z))return true;
  const check=new Set();for(let dx of [-.4,.4])for(let dz of [-.4,.4])for(const b of world.grid.get(cell(x+dx,z+dz))||[])check.add(b);
  for(const b of check){if(inside(x,z,b.p))return true;for(let i=0;i<b.p.length;i++)if(segClosest(x,z,b.p[i],b.p[(i+1)%b.p.length])[2]<.2)return true}return false
@@ -259,12 +263,12 @@ function defaultBuildingHeight(r,p){
 function makeWorld(data){
  world={roads:data.roads.map(r=>({p:r[0].map(toXZ),type:r[1],name:r[2],w:clamp(parseFloat(r[3])||parseFloat(r[4])*3||roadWidths[r[1]]||4,1,24)})),buildings:data.buildings.map((r,sourceId)=>{const p=clean(r[0]);return {p,sourceId,type:r[1],name:r[4],h:clamp(defaultBuildingHeight(r,p),2.7,120)}}).filter(b=>b.p.length>=3),coast:data.coast.map(p=>p.map(toXZ)),parks:data.parks.map(clean),grid:new Map()};
  configureSurvey();
- let mesh=new WorldMesh(),nx=dem?dem.width-1:110,nz=dem?dem.height-1:110,sx=(bounds.x1-bounds.x0)/nx,sz=(bounds.z1-bounds.z0)/nz;const pt=(x,z)=>[x,height(x,z)-.12,z];for(let ix=0;ix<nx;ix++)for(let iz=0;iz<nz;iz++){let a=bounds.x0+ix*sx,b=bounds.z0+iz*sz,c=a+sx,d=b+sz,isSea=sea((a+c)/2,(b+d)/2);let h=height((a+c)/2,(b+d)/2),base=isSea?rgb(61,133,160):h>100?rgb(66,107,76):h>40?rgb(104,141,95):rgb(166,173,143);
+ let mesh=new WorldMesh(),nx=dem?dem.width-1:110,nz=dem?dem.height-1:110,sx=(bounds.x1-bounds.x0)/nx,sz=(bounds.z1-bounds.z0)/nz;const pt=(x,z)=>[x,height(x,z)-.12,z];for(let ix=0;ix<nx;ix++)for(let iz=0;iz<nz;iz++){let a=bounds.x0+ix*sx,b=bounds.z0+iz*sz,c=a+sx,d=b+sz,isSea=sea((a+c)/2,(b+d)/2);let h=height((a+c)/2,(b+d)/2),base=isSea?rgb(61,133,160):Math.abs(a-uboraCenter[0])<95&&Math.abs(c-uboraCenter[1])<60?rgb(125,145,94):h>100?rgb(66,107,76):h>40?rgb(104,141,95):rgb(166,173,143);
  const dx=(height(c,b)-height(a,b))/sx,dz=(height(a,d)-height(a,b))/sz,shade=isSea?1:clamp(1.04+(dx*.35-dz*.24),.68,1.2),col=base.map(v=>clamp(v*shade,0,1));
  if(isSea)mesh.quad([a,.04,b],[c,.04,b],[c,.04,d],[a,.04,d],col,3);else mesh.quad(pt(a,b),pt(c,b),pt(c,d),pt(a,d),col,2)}
  for(const p of world.parks)if(p.length>2&&p.length<220)for(const t of triangles(p))mesh.tri(...t.map(v=>[v[0],height(...v)+.02,v[1]]),rgb(111,151,100),2);
  for(const r of world.roads)addRoad(mesh,r);
- world.buildings.forEach((b,i)=>addBuilding(mesh,b,i));addMarketCanopy(mesh);addScenery(mesh);surveyCrossings(mesh);addStreetDetails(mesh);staticMesh=mesh.upload();makePlaces(data.landmarks||[]);makeGroundShadow();
+ world.buildings.forEach((b,i)=>addBuilding(mesh,b,i));addMarketCanopy(mesh);addScenery(mesh);surveyCrossings(mesh);addStreetDetails(mesh);addUboraEntrance(mesh);staticMesh=mesh.upload();makePlaces(data.landmarks||[]);makeGroundShadow();
  let best=Infinity;for(const r of world.roads){if(r.w<3.5||['service','track'].includes(r.type))continue;for(let i=1;i<r.p.length;i++){let q=segClosest(0,0,r.p[i-1],r.p[i]);if(q[2]<best&&!blocked(q[0],q[1])){best=q[2];spawn.x=q[0];spawn.z=q[1]}}}resetPlayer();
 }
 function resetPlayer(){player.x=spawn.x;player.z=spawn.z;player.y=height(player.x,player.z);player.walk=0;player.jumpHeight=0;player.jumpVelocity=0;vehicle.active=false;vehicle.speed=0;syncModeHUD()}
@@ -529,10 +533,10 @@ $('view').onclick=switchView;$('vehicle').onclick=toggleVehicle;$('jump').onclic
 $('run').onclick=()=>{if(vehicle.active){vehicle.speed=0;return}runMode=!runMode;syncModeHUD()};
 $('menu').onclick=()=>{running=false;vehicle.speed=0;keys.clear();joy=[0,0];stick.style.transform='none';$('settings').hidden=false};$('resume').onclick=()=>{$('settings').hidden=true;running=true};$('reset').onclick=()=>{resetPlayer();$('settings').hidden=true;running=true};$('quality').onchange=e=>{quality=Number(e.target.value);resize()};$('sensitivity').oninput=e=>sens=Number(e.target.value);$('miniToggle').onclick=()=>{let c=$('miniToggle').parentElement.classList.toggle('collapsed');$('miniToggle').textContent=c?'+':'−'};
 for(let i=0;i<SURVEY_ZONES.length;i++){for(const target of ['surveyJump','startZone']){let o=document.createElement('option');o.value=String(i);o.textContent=SURVEY_ZONES[i].name;$(target).appendChild(o)}}
-$('startZone').value='6';$('surveyJump').value='6';
+$('startZone').value='8';$('surveyJump').value='8';
 $('goSurvey').onclick=()=>{if(jumpSurvey(Number($('surveyJump').value))){$('settings').hidden=true;running=true;stick.style.transform='none'}};
 $('start').onclick=()=>{jumpSurvey(Number($('startZone').value));$('overlay').hidden=true;running=true;setTimeout(()=>$('hint').style.opacity='.45',7000)};
 $('retry').onclick=()=>location.reload();
-async function boot(){try{initGL();$('bar').style.width='22%';const terrain=loadTerrain();const extraRequest=fetch('data/extra-buildings.json').then(r=>{if(!r.ok)throw Error('추가 건물 데이터 파일을 열 수 없습니다.');return r.json()}).catch(()=>({buildings:[]}));const landmarkRequest=fetch('data/landmarks.json').then(r=>r.ok?r.json():{places:[]}).catch(()=>({places:[]}));const res=await fetch('data/okpo-index.json');if(!res.ok)throw new Error('지도 파일을 열 수 없습니다 ('+res.status+').');const index=await res.json(),data={roads:[],buildings:[],coast:[],parks:[]};const parts=await Promise.all(index.parts.map(async p=>{const r=await fetch('data/'+p);if(!r.ok)throw new Error('지도 파일 일부를 열 수 없습니다.');return r.json()}));for(const part of parts)for(const k of Object.keys(data))if(part[k])data[k].push(...part[k]);if(!data.roads?.length||!data.buildings?.length)throw new Error('지도 데이터가 비어 있습니다.');const extra=(await extraRequest).buildings||[];data.buildings.push(...extra);$('extraCredit').hidden=!extra.length;$('loadingText').textContent='옥포의 도로 '+data.roads.length+'개와 건물 '+data.buildings.length+'개를 불러왔어요.';$('bar').style.width='49%';const terrainOK=await terrain;data.landmarks=(await landmarkRequest).places||[];$('loadingText').textContent='3D 지형과 건물을 생성하는 중...';$('bar').style.width='78%';await new Promise(r=>setTimeout(r,30));makeWorld(data);makeActor();makeCar();try{makeSigns()}catch(e){console.warn("Signs:",e.message)}loaded=true;$('bar').style.width='100%';$('loadingText').textContent='옥포 지도를 준비했어요.';$('loadDetail').textContent=data.roads.length+'개 도로 · '+data.buildings.length+'개 건물 (추가 '+extra.length+'개) · '+data.landmarks.length+'곳 지명 자료 · 사진 참고 8구역 · 반도유보라 · '+(terrainOK?'실제 표고 데이터':'표고 서버 연결 불가: 평탄 지형');$('start').disabled=false;$('start').textContent='옥포 탐험하기';terrainStatus=terrainOK?'':'표고 로딩 실패 · 평탄 지형';$('status').textContent=terrainStatus;requestAnimationFrame(frame)
+async function boot(){try{initGL();$('bar').style.width='22%';const terrain=loadTerrain();const extraRequest=fetch('data/extra-buildings.json').then(r=>{if(!r.ok)throw Error('추가 건물 데이터 파일을 열 수 없습니다.');return r.json()}).catch(()=>({buildings:[]}));const landmarkRequest=fetch('data/landmarks.json').then(r=>r.ok?r.json():{places:[]}).catch(()=>({places:[]}));const res=await fetch('data/okpo-index.json');if(!res.ok)throw new Error('지도 파일을 열 수 없습니다 ('+res.status+').');const index=await res.json(),data={roads:[],buildings:[],coast:[],parks:[]};const parts=await Promise.all(index.parts.map(async p=>{const r=await fetch('data/'+p);if(!r.ok)throw new Error('지도 파일 일부를 열 수 없습니다.');return r.json()}));for(const part of parts)for(const k of Object.keys(data))if(part[k])data[k].push(...part[k]);if(!data.roads?.length||!data.buildings?.length)throw new Error('지도 데이터가 비어 있습니다.');const extra=(await extraRequest).buildings||[];data.buildings.push(...extra);$('extraCredit').hidden=!extra.length;$('loadingText').textContent='옥포의 도로 '+data.roads.length+'개와 건물 '+data.buildings.length+'개를 불러왔어요.';$('bar').style.width='49%';const terrainOK=await terrain;data.landmarks=(await landmarkRequest).places||[];$('loadingText').textContent='3D 지형과 건물을 생성하는 중...';$('bar').style.width='78%';await new Promise(r=>setTimeout(r,30));makeWorld(data);makeActor();makeCar();try{makeSigns()}catch(e){console.warn("Signs:",e.message)}loaded=true;$('bar').style.width='100%';$('loadingText').textContent='옥포 지도를 준비했어요.';$('loadDetail').textContent=data.roads.length+'개 도로 · '+data.buildings.length+'개 건물 (추가 '+extra.length+'개) · '+data.landmarks.length+'곳 지명 자료 · 사진 참고 8구역 · 반도유보라 (배치 추정) · '+(terrainOK?'실제 표고 데이터':'표고 서버 연결 불가: 평탄 지형');$('start').disabled=false;$('start').textContent='옥포 탐험하기';terrainStatus=terrainOK?'':'표고 로딩 실패 · 평탄 지형';$('status').textContent=terrainStatus;requestAnimationFrame(frame)
  }catch(e){console.error(e);$('loadingText').textContent='시작하지 못했습니다: '+e.message;$('loadDetail').textContent='웹 서버에서 게임을 열고 다시 시도하세요.';$('retry').hidden=false;$('bar').style.width='0%'}}
 boot();
